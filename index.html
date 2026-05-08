@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tote ❤️</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    font-family: 'Georgia', serif;
+  }
+  #canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+  }
+  #text-container {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    opacity: 0;
+    z-index: 10;
+  }
+  .tote-text {
+    font-size: clamp(2rem, 6vw, 5rem);
+    font-weight: 400;
+    letter-spacing: 0.25em;
+    color: #fff;
+    text-shadow:
+      0 0 10px #ff80b0,
+      0 0 25px #ff4d88,
+      0 0 50px #cc1155,
+      0 0 80px #880033,
+      0 0 120px #550022;
+    font-style: italic;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="text-container">
+  <span class="tote-text">Tote</span>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const textEl = document.getElementById('text-container');
+
+let W, H, cx, cy, scale;
+let particles = [];
+let bgStars = [];
+let phase = 'forming';
+let phaseTimer = 0;
+let globalAlpha = 1;
+let textAlpha = 0;
+let heartScale = 1;
+let pulseDir = 1;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H / 2;
+  scale = Math.min(W, H) * 0.0018;
+}
+
+function heartPoint(t) {
+  const x = 16 * Math.pow(Math.sin(t), 3);
+  const y = -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t));
+  return { x: x * scale * 10, y: y * scale * 10 };
+}
+
+function makeStars() {
+  bgStars = [];
+  for (let i = 0; i < 180; i++) {
+    bgStars.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: Math.random() * 1.2 + 0.3,
+      a: Math.random(),
+      flicker: Math.random() * 0.02 + 0.005
+    });
+  }
+}
+
+function makeParticles() {
+  particles = [];
+  const count = Math.floor(Math.min(W, H) * 0.8);
+  for (let i = 0; i < count; i++) {
+    const t = (i / count) * Math.PI * 2;
+    const target = heartPoint(t);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * Math.max(W, H) * 0.6 + 100;
+    const hue = Math.random() < 0.6
+      ? `hsl(${320 + Math.random()*40}, 100%, ${50 + Math.random()*30}%)`
+      : `hsl(${270 + Math.random()*30}, 80%, ${60 + Math.random()*20}%)`;
+    particles.push({
+      x: cx + Math.cos(angle) * dist,
+      y: cy + Math.sin(angle) * dist,
+      tx: cx + target.x,
+      ty: cy + target.y,
+      r: Math.random() * 2.5 + 1,
+      color: hue,
+      progress: 0,
+      speed: Math.random() * 0.012 + 0.008, // أسرع بكتير
+      glow: Math.random() * 8 + 4,
+      twinkle: Math.random(),
+      tSpeed: Math.random() * 0.03 + 0.01
+    });
+  }
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
+}
+
+let lastTime = 0;
+function animate(ts) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(ts - lastTime, 50);
+  lastTime = ts;
+
+  ctx.clearRect(0, 0, W, H);
+
+  const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W,H)*0.8);
+  bg.addColorStop(0, `rgba(25, 5, 18, ${globalAlpha})`);
+  bg.addColorStop(0.5, `rgba(10, 2, 12, ${globalAlpha})`);
+  bg.addColorStop(1, `rgba(0, 0, 0, ${globalAlpha})`);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  if (phase !== 'waiting') {
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.min(W,H)*0.55);
+    glow.addColorStop(0, `rgba(180, 30, 80, ${0.08 * globalAlpha})`);
+    glow.addColorStop(0.4, `rgba(120, 20, 90, ${0.05 * globalAlpha})`);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  bgStars.forEach(s => {
+    s.a += s.flicker * (Math.random() > 0.5 ? 1 : -1);
+    s.a = Math.max(0.1, Math.min(0.8, s.a));
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(255,220,240,${s.a * globalAlpha})`;
+    ctx.fill();
+  });
+
+  const allFormed = particles.every(p => p.progress >= 1);
+
+  if (phase === 'forming') {
+    particles.forEach(p => { p.progress = Math.min(1, p.progress + p.speed); });
+    if (allFormed) { phase = 'formed'; phaseTimer = 0; }
+  }
+
+  if (phase === 'formed') {
+    phaseTimer += dt;
+    if (phaseTimer > 200) { phase = 'pulsing'; phaseTimer = 0; } // أقصر انتظار
+  }
+
+  if (phase === 'pulsing') {
+    phaseTimer += dt;
+    heartScale += pulseDir * 0.0012;
+    if (heartScale > 1.06) pulseDir = -1;
+    if (heartScale < 0.96) pulseDir = 1;
+    textAlpha = Math.min(1, textAlpha + 0.025); // ظهور النص أسرع
+    if (phaseTimer > 2500) { phase = 'fading'; phaseTimer = 0; } // عرض أقصر
+  }
+
+  if (phase === 'fading') {
+    globalAlpha = Math.max(0, globalAlpha - 0.018); // fade أسرع
+    textAlpha = Math.max(0, textAlpha - 0.025);
+    if (globalAlpha <= 0) { phase = 'waiting'; phaseTimer = 0; }
+  }
+
+  if (phase === 'waiting') {
+    phaseTimer += dt;
+    if (phaseTimer > 400) { // انتظار أقل
+      globalAlpha = 1;
+      textAlpha = 0;
+      heartScale = 1;
+      pulseDir = 1;
+      phase = 'forming';
+      phaseTimer = 0;
+      makeParticles();
+    }
+    textEl.style.opacity = 0;
+    return;
+  }
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(heartScale, heartScale);
+  ctx.translate(-cx, -cy);
+
+  particles.forEach(p => {
+    const ep = easeInOutCubic(p.progress);
+    const px = p.x + (p.tx - p.x) * ep;
+    const py = p.y + (p.ty - p.y) * ep;
+
+    p.twinkle += p.tSpeed;
+    const twink = 0.7 + 0.3 * Math.sin(p.twinkle);
+    const alpha = ep * twink * globalAlpha;
+
+    ctx.beginPath();
+    ctx.arc(px, py, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = p.color.replace(')', `, ${alpha})`).replace('hsl', 'hsla');
+    ctx.fill();
+
+    if (ep > 0.5) {
+      const glowG = ctx.createRadialGradient(px, py, 0, px, py, p.glow);
+      const glowAlpha = (ep - 0.5) * 2 * twink * globalAlpha * 0.5;
+      glowG.addColorStop(0, p.color.replace(')', `, ${glowAlpha})`).replace('hsl', 'hsla'));
+      glowG.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glowG;
+      ctx.beginPath();
+      ctx.arc(px, py, p.glow, 0, Math.PI*2);
+      ctx.fill();
+    }
+  });
+
+  ctx.restore();
+
+  const tScale = phase === 'pulsing' ? 0.9 + 0.1 * Math.sin(phaseTimer * 0.003) : 1;
+  textEl.style.opacity = textAlpha * globalAlpha;
+  textEl.style.transform = `translate(-50%, -50%) scale(${tScale})`;
+}
+
+window.addEventListener('resize', () => {
+  resize();
+  makeStars();
+  makeParticles();
+});
+
+resize();
+makeStars();
+makeParticles();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
